@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Warehouse Master: Idle Arcade 3D Prototype</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1a1a24;
+            color: #ffffff;
+        }
+
+        #game-container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay Header */
+        .header-ui {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .stat-badge {
+            background: rgba(18, 22, 34, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 10px 20px;
+            border-radius: 30px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            font-weight: 700;
+            font-size: 16px;
+        }
+
+        .cash-badge {
+            color: #4ade80;
+            border-color: rgba(74, 222, 128, 0.3);
+        }
+
+        .capacity-badge {
+            color: #60a5fa;
+            border-color: rgba(96, 165, 250, 0.3);
+        }
+
+        .workers-badge {
+            color: #f59e0b;
+            border-color: rgba(245, 158, 11, 0.3);
+        }
+
+        /* Virtual Joystick */
+        #joystick-wrapper {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 140px;
+            height: 140px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 2px dashed rgba(255, 255, 255, 0.25);
+            border-radius: 50%;
+            touch-action: none;
+            z-index: 20;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #joystick-stick {
+            width: 54px;
+            height: 54px;
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            border-radius: 50%;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.6);
+            pointer-events: none;
+            transition: transform 0.05s ease-out;
+        }
+
+        /* Action Buttons Top Right */
+        .top-right-actions {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 15;
+        }
+
+        .btn-action {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            border: none;
+            color: white;
+            padding: 10px 18px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-action:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(245, 158, 11, 0.6);
+        }
+
+        /* Floating Text Effects */
+        .floating-text {
+            position: absolute;
+            font-weight: 800;
+            font-size: 20px;
+            color: #4ade80;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+            pointer-events: none;
+            z-index: 30;
+            animation: floatUp 0.8s ease-out forwards;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-40px) scale(1.2); }
+        }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(10, 12, 18, 0.8);
+            backdrop-filter: blur(8px);
+            z-index: 50;
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-card {
+            background: #1e2330;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 30px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        }
+
+        .modal-card h2 {
+            font-size: 24px;
+            margin-bottom: 10px;
+            color: #f59e0b;
+        }
+
+        .modal-card p {
+            color: #94a3b8;
+            font-size: 14px;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .modal-reward {
+            font-size: 36px;
+            font-weight: 900;
+            color: #4ade80;
+            margin-bottom: 25px;
+        }
+
+        .modal-btn {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            border: none;
+            width: 100%;
+            padding: 14px;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        /* Helper instructions */
+        .controls-hint {
+            position: absolute;
+            bottom: 190px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: #cbd5e1;
+            pointer-events: none;
+            z-index: 10;
+        }
+    </style>
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div id="game-container">
+        <div class="header-ui">
+            <div class="stat-badge cash-badge">
+                💵 <span id="cash-val">$0</span>
+            </div>
+            <div class="stat-badge capacity-badge">
+                📦 <span id="stack-val">0 / 8</span>
+            </div>
+            <div class="stat-badge workers-badge">
+                🤖 AI Workers: <span id="worker-val">0</span>
+            </div>
+        </div>
+
+        <div class="top-right-actions">
+            <button class="btn-action" id="btn-ad-boost">⚡ 2X Speed (Ad)</button>
+            <button class="btn-action" id="btn-simulate-offline" style="background: linear-gradient(135deg, #6366f1, #4f46e5);">🌙 Offline Cash</button>
+        </div>
+
+        <div class="controls-hint">Use WASD / Arrow Keys or Drag Virtual Joystick to Move</div>
+
+        <div id="joystick-wrapper">
+            <div id="joystick-stick"></div>
+        </div>
+
+        <!-- Offline Income Modal -->
+        <div class="modal-overlay" id="offline-modal">
+            <div class="modal-card">
+                <h2>Welcome Back! 📦</h2>
+                <p>Your automated warehouse staff kept working hard while you were away!</p>
+                <div class="modal-reward" id="offline-cash-val">+$450</div>
+                <button class="modal-btn" id="btn-claim-offline">Collect Cash</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- GAME STATE ---
+        const gameState = {
+            cash: 50,
+            stackCount: 0,
+            maxCapacity: 8,
+            moveSpeed: 0.14,
+            speedUpgradeCost: 30,
+            capacityUpgradeCost: 40,
+            workerCost: 100,
+            workersCount: 0,
+            boostActive: false,
+            zone2Unlocked: false,
+            zone2Cost: 300
+        };
+
+        // --- AUDIO SYNTHESIZER (Web Audio API) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+            if (type === 'pickup') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400 + gameState.stackCount * 30, now);
+                osc.frequency.exponentialRampToValueAtTime(800 + gameState.stackCount * 30, now + 0.08);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.08);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            } else if (type === 'deliver') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(523.25, now);
+                osc.frequency.setValueAtTime(659.25, now + 0.06);
+                osc.frequency.setValueAtTime(783.99, now + 0.12);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            } else if (type === 'upgrade') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(900, now + 0.25);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.25);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+        }
+
+        // --- THREE.JS SCENE SETUP ---
+        const container = document.getElementById('game-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x181a24);
+        scene.fog = new THREE.Fog(0x181a24, 25, 45);
+
+        const aspect = window.innerWidth / window.innerHeight;
+        const camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 1000);
+        camera.position.set(0, 16, 14);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // --- LIGHTING ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(15, 25, 15);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 0.5;
+        dirLight.shadow.camera.far = 60;
+        const d = 20;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // --- WAREHOUSE ENVIRONMENT ---
+        // Floor Ground
+        const floorGeo = new THREE.PlaneGeometry(36, 28);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x272b38, roughness: 0.8 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Grid lines on floor
+        const grid = new THREE.GridHelper(36, 36, 0x3b82f6, 0x334155);
+        grid.position.y = 0.01;
+        scene.add(grid);
+
+        // Conveyor Belt Machine
+        const conveyorGroup = new THREE.Group();
+        conveyorGroup.position.set(-9, 0, -5);
+
+        const beltGeo = new THREE.BoxGeometry(4, 0.6, 6);
+        const beltMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+        const beltMesh = new THREE.Mesh(beltGeo, beltMat);
+        beltMesh.position.y = 0.3;
+        beltMesh.castShadow = true;
+        beltMesh.receiveShadow = true;
+        conveyorGroup.add(beltMesh);
+
+        // Conveyor Top Surface Strip (Orange accent)
+        const stripGeo = new THREE.BoxGeometry(3.6, 0.05, 5.6);
+        const stripMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+        const stripMesh = new THREE.Mesh(stripGeo, stripMat);
+        stripMesh.position.y = 0.62;
+        conveyorGroup.add(stripMesh);
+
+        // Conveyor Sign Label
+        const signGeo = new THREE.BoxGeometry(3.6, 1.2, 0.2);
+        const signMat = new THREE.MeshStandardMaterial({ color: 0x0284c7 });
+        const signMesh = new THREE.Mesh(signGeo, signMat);
+        signMesh.position.set(0, 1.8, -2.8);
+        conveyorGroup.add(signMesh);
+        scene.add(conveyorGroup);
+
+        // Delivery Truck Dock Area
+        const truckGroup = new THREE.Group();
+        truckGroup.position.set(9, 0, -5);
+
+        const truckGeo = new THREE.BoxGeometry(5, 3.5, 7);
+        const truckMat = new THREE.MeshStandardMaterial({ color: 0x10b981 });
+        const truckMesh = new THREE.Mesh(truckGeo, truckMat);
+        truckMesh.position.y = 1.75;
+        truckMesh.castShadow = true;
+        truckGroup.add(truckMesh);
+
+        // Truck Cargo Container Stripe
+        const stripeGeo = new THREE.BoxGeometry(5.1, 0.4, 6.8);
+        const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+        const stripeMesh = new THREE.Mesh(stripeGeo, stripeMat);
+        stripeMesh.position.y = 2.2;
+        truckGroup.add(stripeMesh);
+        scene.add(truckGroup);
+
+        // Truck Drop Off Zone Ring (Yellow pad)
+        const dropPadGeo = new THREE.RingGeometry(0.5, 2.2, 32);
+        const dropPadMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide });
+        const dropPad = new THREE.Mesh(dropPadGeo, dropPadMat);
+        dropPad.rotation.x = -Math.PI / 2;
+        dropPad.position.set(5.5, 0.02, -5);
+        scene.add(dropPad);
+
+        // --- UPGRADE PADS CREATION ---
+        function createUpgradePad(x, z, label, colorHex) {
+            const padGroup = new THREE.Group();
+            padGroup.position.set(x, 0, z);
+
+            const circleGeo = new THREE.CylinderGeometry(1.6, 1.6, 0.1, 32);
+            const circleMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.2 });
+            const circleMesh = new THREE.Mesh(circleGeo, circleMat);
+            circleMesh.position.y = 0.05;
+            circleMesh.receiveShadow = true;
+            padGroup.add(circleMesh);
+
+            // Glowing Outer Ring
+            const ringGeo = new THREE.RingGeometry(1.6, 1.8, 32);
+            const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide });
+            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.rotation.x = -Math.PI / 2;
+            ringMesh.position.y = 0.07;
+            padGroup.add(ringMesh);
+
+            scene.add(padGroup);
+            return padGroup;
+        }
+
+        const speedPad = createUpgradePad(-6, 4, 0x3b82f6);   // Blue: Speed
+        const capacityPad = createUpgradePad(0, 4, 0x8b5cf6); // Purple: Stack
+        const workerPad = createUpgradePad(6, 4, 0xf59e0b);   // Amber: Worker
+        const zone2Pad = createUpgradePad(0, -6, 0xec4899);   // Pink: Zone 2
+
+        // --- PLAYER AVATAR CREATION ---
+        const playerGroup = new THREE.Group();
+        playerGroup.position.set(0, 0, 0);
+
+        // Body (Capsule / Stylized Stickman)
+        const bodyGeo = new THREE.CylinderGeometry(0.4, 0.4, 1.2, 16);
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.4 });
+        const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+        bodyMesh.position.y = 0.9;
+        bodyMesh.castShadow = true;
+        playerGroup.add(bodyMesh);
+
+        // Head
+        const headGeo = new THREE.SphereGeometry(0.35, 16, 16);
+        const headMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.3 });
+        const headMesh = new THREE.Mesh(headGeo, headMat);
+        headMesh.position.y = 1.75;
+        headMesh.castShadow = true;
+        playerGroup.add(headMesh);
+
+        // Backpack Stack Base Pivot
+        const stackContainer = new THREE.Group();
+        stackContainer.position.set(0, 0.6, -0.4);
+        playerGroup.add(stackContainer);
+
+        scene.add(playerGroup);
+
+        // --- BOX OBJECT POOLING & CONVEYOR SPINNER ---
+        const boxesOnConveyor = [];
+        const boxGeo = new THREE.BoxGeometry(0.7, 0.5, 0.7);
+        const boxMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 }); // Cardboard brown
+
+        function spawnConveyorBox() {
+            if (boxesOnConveyor.length >= 6) return;
+            const box = new THREE.Mesh(boxGeo, boxMat);
+            box.castShadow = true;
+            box.position.set(-9 + (Math.random() * 1.6 - 0.8), 0.85, -7.2);
+            scene.add(box);
+            boxesOnConveyor.push(box);
+        }
+
+        setInterval(spawnConveyorBox, 1200);
+
+        // --- PLAYER STACKING SYSTEM ---
+        const playerStackMeshes = [];
+
+        function updatePlayerStackVisuals() {
+            // Remove old stack boxes
+            while (playerStackMeshes.length > 0) {
+                const b = playerStackMeshes.pop();
+                stackContainer.remove(b);
+            }
+
+            // Rebuild visual vertical box stack
+            for (let i = 0; i < gameState.stackCount; i++) {
+                const b = new THREE.Mesh(boxGeo, boxMat);
+                b.position.set(0, i * 0.52, 0);
+                b.castShadow = true;
+                playerStackMeshes.push(b);
+                stackContainer.add(b);
+            }
+
+            document.getElementById('stack-val').innerText = `${gameState.stackCount} / ${gameState.maxCapacity}`;
+        }
+
+        // --- AI WORKERS SYSTEM ---
+        const aiWorkers = [];
+        function createAIWorker() {
+            const worker = new THREE.Group();
+            worker.position.set(-4 + Math.random() * 8, 0, 0);
+
+            const wBodyGeo = new THREE.CylinderGeometry(0.35, 0.35, 1.1, 16);
+            const wBodyMat = new THREE.MeshStandardMaterial({ color: 0x10b981 });
+            const wBody = new THREE.Mesh(wBodyGeo, wBodyMat);
+            wBody.position.y = 0.85;
+            wBody.castShadow = true;
+            worker.add(wBody);
+
+            const wHeadGeo = new THREE.SphereGeometry(0.3, 16, 16);
+            const wHeadMat = new THREE.MeshStandardMaterial({ color: 0xffedd5 });
+            const wHead = new THREE.Mesh(wHeadGeo, wHeadMat);
+            wHead.position.y = 1.6;
+            wHead.castShadow = true;
+            worker.add(wHead);
+
+            const wStack = new THREE.Group();
+            wStack.position.set(0, 0.5, -0.35);
+            worker.add(wStack);
+
+            scene.add(worker);
+
+            aiWorkers.push({
+                group: worker,
+                stack: wStack,
+                carrying: 0,
+                target: 'conveyor',
+                speed: 0.08
+            });
+        }
+
+        // --- FLOATING TEXT ANIMATION IN 2D OVERLAY ---
+        function showFloatingText(text, x, y, color = '#4ade80') {
+            const el = document.createElement('div');
+            el.className = 'floating-text';
+            el.innerText = text;
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.style.color = color;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        // --- JOYSTICK & INPUT CONTROLLER ---
+        const joystickWrapper = document.getElementById('joystick-wrapper');
+        const joystickStick = document.getElementById('joystick-stick');
+        let joystickActive = false;
+        let moveVec = { x: 0, z: 0 };
+        const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, w: false, s: false, a: false, d: false };
+
+        window.addEventListener('keydown', (e) => { if (keys.hasOwnProperty(e.key)) keys[e.key] = true; });
+        window.addEventListener('keyup', (e) => { if (keys.hasOwnProperty(e.key)) keys[e.key] = false; });
+
+        function handleJoystickMove(clientX, clientY) {
+            const rect = joystickWrapper.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            let deltaX = clientX - centerX;
+            let deltaY = clientY - centerY;
+            const dist = Math.hypot(deltaX, deltaY);
+            const maxDist = 45;
+
+            if (dist > maxDist) {
+                deltaX = (deltaX / dist) * maxDist;
+                deltaY = (deltaY / dist) * maxDist;
+            }
+
+            joystickStick.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+            moveVec.x = deltaX / maxDist;
+            moveVec.z = deltaY / maxDist;
+        }
+
+        joystickWrapper.addEventListener('pointerdown', (e) => {
+            joystickActive = true;
+            handleJoystickMove(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (joystickActive) handleJoystickMove(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('pointerup', () => {
+            joystickActive = false;
+            joystickStick.style.transform = 'translate(0px, 0px)';
+            moveVec.x = 0;
+            moveVec.z = 0;
+        });
+
+        // --- UPGRADE INTERACTION LOGIC ---
+        let lastUpgradeTime = 0;
+        function checkUpgradePads() {
+            const now = Date.now();
+            if (now - lastUpgradeTime < 400) return; // Cooldown prevent double trigger
+
+            const pPos = playerGroup.position;
+
+            // Speed Upgrade
+            if (pPos.distanceTo(speedPad.position) < 1.6) {
+                if (gameState.cash >= gameState.speedUpgradeCost) {
+                    gameState.cash -= gameState.speedUpgradeCost;
+                    gameState.moveSpeed += 0.03;
+                    gameState.speedUpgradeCost = Math.floor(gameState.speedUpgradeCost * 1.5);
+                    playSound('upgrade');
+                    showFloatingText('Speed UP! ⚡', window.innerWidth / 2 - 40, window.innerHeight / 2, '#3b82f6');
+                    lastUpgradeTime = now;
+                    updateUI();
+                }
+            }
+
+            // Capacity Upgrade
+            if (pPos.distanceTo(capacityPad.position) < 1.6) {
+                if (gameState.cash >= gameState.capacityUpgradeCost) {
+                    gameState.cash -= gameState.capacityUpgradeCost;
+                    gameState.maxCapacity += 4;
+                    gameState.capacityUpgradeCost = Math.floor(gameState.capacityUpgradeCost * 1.6);
+                    playSound('upgrade');
+                    showFloatingText('+4 Capacity! 📦', window.innerWidth / 2 - 40, window.innerHeight / 2, '#8b5cf6');
+                    updatePlayerStackVisuals();
+                    lastUpgradeTime = now;
+                    updateUI();
+                }
+            }
+
+            // Worker Upgrade
+            if (pPos.distanceTo(workerPad.position) < 1.6) {
+                if (gameState.cash >= gameState.workerCost && gameState.workersCount < 4) {
+                    gameState.cash -= gameState.workerCost;
+                    gameState.workersCount++;
+                    gameState.workerCost = Math.floor(gameState.workerCost * 1.8);
+                    createAIWorker();
+                    playSound('upgrade');
+                    showFloatingText('+1 AI Worker! 🤖', window.innerWidth / 2 - 40, window.innerHeight / 2, '#f59e0b');
+                    lastUpgradeTime = now;
+                    updateUI();
+                }
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('cash-val').innerText = `$${gameState.cash}`;
+            document.getElementById('worker-val').innerText = gameState.workersCount;
+        }
+
+        // Ad Boost Button
+        document.getElementById('btn-ad-boost').addEventListener('click', () => {
+            if (gameState.boostActive) return;
+            gameState.boostActive = true;
+            const origSpeed = gameState.moveSpeed;
+            gameState.moveSpeed *= 1.8;
+            playSound('upgrade');
+            showFloatingText('2X SPEED BOOST ACTIVATED! ⚡', window.innerWidth / 2 - 100, 100, '#f59e0b');
+
+            setTimeout(() => {
+                gameState.moveSpeed = origSpeed;
+                gameState.boostActive = false;
+            }, 10000);
+        });
+
+        // Simulate Offline Cash Modal
+        document.getElementById('btn-simulate-offline').addEventListener('click', () => {
+            const earned = 250 + gameState.workersCount * 200;
+            document.getElementById('offline-cash-val').innerText = `+$${earned}`;
+            document.getElementById('offline-modal').style.display = 'flex';
+        });
+
+        document.getElementById('btn-claim-offline').addEventListener('click', () => {
+            const text = document.getElementById('offline-cash-val').innerText;
+            const amount = parseInt(text.replace('+$', '')) || 450;
+            gameState.cash += amount;
+            playSound('deliver');
+            updateUI();
+            document.getElementById('offline-modal').style.display = 'none';
+        });
+
+        // --- MAIN GAME LOOP ---
+        let clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            // 1. Process Input & Player Movement
+            let dirX = moveVec.x;
+            let dirZ = moveVec.z;
+
+            if (keys.ArrowLeft || keys.a) dirX -= 1;
+            if (keys.ArrowRight || keys.d) dirX += 1;
+            if (keys.ArrowUp || keys.w) dirZ -= 1;
+            if (keys.ArrowDown || keys.s) dirZ += 1;
+
+            const len = Math.hypot(dirX, dirZ);
+            if (len > 0) {
+                dirX /= len;
+                dirZ /= len;
+                playerGroup.position.x += dirX * gameState.moveSpeed;
+                playerGroup.position.z += dirZ * gameState.moveSpeed;
+
+                // Rotate player towards movement direction
+                const angle = Math.atan2(dirX, dirZ);
+                playerGroup.rotation.y = angle;
+
+                // Subtle stack sway wobble physics
+                stackContainer.rotation.z = Math.sin(clock.getElapsedTime() * 12) * 0.05 * (gameState.stackCount / gameState.maxCapacity);
+                stackContainer.rotation.x = Math.cos(clock.getElapsedTime() * 12) * 0.05 * (gameState.stackCount / gameState.maxCapacity);
+            } else {
+                stackContainer.rotation.z = THREE.MathUtils.lerp(stackContainer.rotation.z, 0, 0.1);
+                stackContainer.rotation.x = THREE.MathUtils.lerp(stackContainer.rotation.x, 0, 0.1);
+            }
+
+            // Bounds clamping
+            playerGroup.position.x = Math.max(-16, Math.min(16, playerGroup.position.x));
+            playerGroup.position.z = Math.max(-12, Math.min(12, playerGroup.position.z));
+
+            // Camera Follows Player smoothly
+            camera.position.x = THREE.MathUtils.lerp(camera.position.x, playerGroup.position.x, 0.05);
+            camera.position.z = THREE.MathUtils.lerp(camera.position.z, playerGroup.position.z + 14, 0.05);
+
+            // 2. Conveyor Belt Box Movement & Pickup
+            for (let i = boxesOnConveyor.length - 1; i >= 0; i--) {
+                const b = boxesOnConveyor[i];
+                if (b.position.z < -3.5) {
+                    b.position.z += delta * 2.5; // Conveyor speed
+                }
+
+                // Pickup Collision Check with Player
+                if (playerGroup.position.distanceTo(b.position) < 1.4) {
+                    if (gameState.stackCount < gameState.maxCapacity) {
+                        scene.remove(b);
+                        boxesOnConveyor.splice(i, 1);
+                        gameState.stackCount++;
+                        playSound('pickup');
+                        updatePlayerStackVisuals();
+                    }
+                }
+            }
+
+            // 3. Drop Off Zone & Truck Delivery
+            if (playerGroup.position.distanceTo(dropPad.position) < 2.0 && gameState.stackCount > 0) {
+                gameState.stackCount--;
+                gameState.cash += 15;
+                playSound('deliver');
+                updatePlayerStackVisuals();
+                updateUI();
+
+                // Convert 3D world pos to screen pos for floating text
+                const screenPos = dropPad.position.clone().project(camera);
+                const sx = (screenPos.x * .5 + .5) * window.innerWidth;
+                const sy = (-(screenPos.y * .5) + .5) * window.innerHeight;
+                showFloatingText('+$15', sx, sy, '#4ade80');
+            }
+
+            // 4. Update AI Workers Loop
+            aiWorkers.forEach(w => {
+                const conveyorPos = new THREE.Vector3(-9, 0, -3.5);
+                const truckPos = dropPad.position.clone();
+
+                if (w.target === 'conveyor') {
+                    const dir = conveyorPos.clone().sub(w.group.position).normalize();
+                    w.group.position.add(dir.multiplyScalar(w.speed));
+                    w.group.rotation.y = Math.atan2(dir.x, dir.z);
+
+                    if (w.group.position.distanceTo(conveyorPos) < 1.5) {
+                        w.carrying = 4;
+                        // Add visual stack
+                        while (w.stack.children.length > 0) w.stack.remove(w.stack.children[0]);
+                        for (let k = 0; k < 4; k++) {
+                            const box = new THREE.Mesh(boxGeo, boxMat);
+                            box.position.y = k * 0.5;
+                            w.stack.add(box);
+                        }
+                        w.target = 'truck';
+                    }
+                } else if (w.target === 'truck') {
+                    const dir = truckPos.clone().sub(w.group.position).normalize();
+                    w.group.position.add(dir.multiplyScalar(w.speed));
+                    w.group.rotation.y = Math.atan2(dir.x, dir.z);
+
+                    if (w.group.position.distanceTo(truckPos) < 1.5) {
+                        gameState.cash += w.carrying * 12;
+                        w.carrying = 0;
+                        while (w.stack.children.length > 0) w.stack.remove(w.stack.children[0]);
+                        updateUI();
+                        w.target = 'conveyor';
+                    }
+                }
+            });
+
+            // 5. Check Upgrade Pads Collision
+            checkUpgradePads();
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Responsive Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Initialize UI
+        updateUI();
+    </script>
+</body>
+</html>
